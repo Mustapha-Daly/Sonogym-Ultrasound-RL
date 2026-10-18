@@ -6,26 +6,29 @@
 #~$ PYTHONPATH=$HOME/ws/sonogym/SonoGym/source/spinal_surgery:$PYTHONPATH ./isaaclab.sh -p $HOME/ws/sonogym/SonoGym/workflows/skrl/play.py   --task Isaac-robot-US-guidance-v0   --checkpoint /home/yue/IsaacLab/logs/skrl/US_guidance/2026-03-22_00-00-53_ppo_torch_PPO_US/checkpoints/best_agent.pt   --num_envs 16   --enable_cameras
 
 
-"""""
+""""
 cd ~/IsaacLab
 PYTHONPATH=$HOME/ws/sonogym/SonoGym/source/spinal_surgery:$PYTHONPATH \
   ./isaaclab.sh -p ~/ws/sonogym/SonoGym/workflows/skrl/play.py \
   --task Isaac-robot-US-guidance-v0 \
-  --checkpoint ~/IsaacLab/logs/skrl/US_guidance/2026-10-09_11-42-51_ppo_torch_PPO_US/checkpoints/best_agent.pt \
+  --checkpoint ~/IsaacLab/logs/skrl/US_guidance/2026-10-09_11-42-51_ppo_torch_PPO_US/checkpoints/agent_185000.pt \
   --num_envs 7 \
   --enable_cameras \
-  --noise_k 0.0
+  --noise_k 0.0 \
+  --seed 42
 """    
-# ~/IsaacLab/logs/skrl/US_guidance/2026-07-11_17-41-50_ppo_torch_PPO_US/checkpoints/best_agent.pt \
 
 """
+Command to view this inference run’s full log:
+cat ~/IsaacLab/wandb/run-20261010_162550-pswffqnk/files/output.log
+"""  
+"""  
 Script to play a checkpoint of an RL agent from skrl.
 
 Visit the skrl documentation (https://skrl.readthedocs.io) to see the examples structured in
 a more user-friendly way.
 """
 
-"""Launch Isaac Sim Simulator first."""
 
 import argparse
 
@@ -321,6 +324,7 @@ def main():
             wandb.run.summary["run_episode_volume_fraction_mean"] = run_summary["run_episode_volume_fraction_mean"]
             wandb.run.summary["run_episode_terminated_mean"] = run_summary["run_episode_terminated_mean"]
             wandb.run.summary["run_episode_reward_mean"] = run_summary["run_episode_reward_mean"]
+            wandb.run.summary["run_episode_length_mean"] = run_summary["run_episode_length_mean"]
             wandb.run.summary["run_completed_episodes"] = int(run_summary["run_completed_episodes"])
             print(f"[INFO] Inference run summary: {run_summary}")
         wandb.finish()

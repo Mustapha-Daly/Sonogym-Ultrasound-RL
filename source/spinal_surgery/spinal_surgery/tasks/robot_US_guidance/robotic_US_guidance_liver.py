@@ -1106,6 +1106,7 @@ class roboticUSEnv(DirectRLEnv):
             "rc": torch.zeros(num_envs, device=self.sim.device),
             "ep_reward": torch.zeros(num_envs, device=self.sim.device),
             "depth": torch.zeros(num_envs, device=self.sim.device),  # NEW: target depth (cy) that episode used
+            "episode_length": torch.zeros(num_envs, device=self.sim.device),  # steps taken by that completed episode
         }
 
     def _reset_round_step_stats(self):
@@ -1162,6 +1163,7 @@ class roboticUSEnv(DirectRLEnv):
         self.run_cov_sum = 0.0
         self.run_term_sum = 0.0
         self.run_ep_reward_sum = 0.0
+        self.run_length_sum = 0.0
         self.run_done_count = 0
         self._reset_target_round_log()
         self._reset_round_step_stats()
@@ -1986,14 +1988,18 @@ class roboticUSEnv(DirectRLEnv):
                 self.run_cov_sum += float(coverage_fraction[env_id].item())
                 self.run_term_sum += float(success[env_id].item())
                 self.run_ep_reward_sum += float(self.total_reward[env_id].item())
+                self.run_length_sum += float(self.episode_length_buf[env_id].item())
                 if inference_mode:
                     outcome = "SUCCESS" if success[env_id] else "TIMEOUT"
                     expected_patient = patient_cfg["id_list"][env_id % n_types]
                     running_mean = self.run_term_sum / self.run_done_count
+                    running_cov = self.run_cov_sum / self.run_done_count
+                    running_len = self.run_length_sum / self.run_done_count
                     print(f"[EPISODE END] env={env_id} (patient={expected_patient}) | {outcome} | "
                           f"coverage={coverage_fraction[env_id]:.3f} | steps={self.episode_length_buf[env_id].item()} "
                           f"|| [EP {self.run_done_count}] running success rate over {self.run_done_count} "
-                          f"episodes: {running_mean*100:.1f}% ({int(self.run_term_sum)}/{self.run_done_count})")
+                          f"episodes: {running_mean*100:.1f}% ({int(self.run_term_sum)}/{self.run_done_count}) "
+                          f"| mean coverage: {running_cov*100:.1f}% | mean episode length: {running_len:.1f} steps")
             self.total_reward[episode_done] = 0.0
         #wandb logging: only when an episode finishes
         if wandb.run is not None and episode_done.any():
@@ -2010,6 +2016,7 @@ class roboticUSEnv(DirectRLEnv):
                 self._target_round_log["rc"][record_mask] = rc_done_tensor[record_mask]
                 self._target_round_log["ep_reward"][record_mask] = ep_reward_done_tensor[record_mask]
                 self._target_round_log["depth"][record_mask] = self.target_depth_per_env[record_mask]
+                self._target_round_log["episode_length"][record_mask] = self.episode_length_buf[record_mask].float()
 
             if self._target_round_log["seen"].all(): # all slots have been filled
                 # true round-window aggregates — accumulated across every step of every
@@ -2040,6 +2047,9 @@ class roboticUSEnv(DirectRLEnv):
 
                 log_dict["episode_volume_fraction_mean"] = self._target_round_log["cov"].mean().item()
                 log_dict["episode_volume_fraction_max"]  = self._target_round_log["cov"].max().item()
+                log_dict["episode_length_mean"] = self._target_round_log["episode_length"].mean().item()
+                log_dict["episode_length_max"]  = self._target_round_log["episode_length"].max().item()
+                log_dict["episode_length_min"]  = self._target_round_log["episode_length"].min().item()
                 log_dict["episode_terminated_frac"]      = self._target_round_log["term"].mean().item()
                 log_dict["episode_success_count"] = int(self._target_round_log["term"].sum().item())
                 log_dict["rc_episode_sum_mean"] = self._target_round_log["rc"].mean().item()
@@ -2083,6 +2093,12 @@ class roboticUSEnv(DirectRLEnv):
                 if self.run_done_count > 0:
                     log_dict["run_episode_terminated_mean_live"] = self.run_term_sum / self.run_done_count
                     log_dict["run_completed_episodes_live"] = self.run_done_count
+                    # same unthrottled-over-ALL-episodes treatment for coverage and episode
+                    # length — episode_volume_fraction_mean/episode_length_mean above are
+                    # still just the last-round 7-sample snapshot (same throttling bias as
+                    # episode_terminated_frac), these are the true running means instead.
+                    log_dict["run_episode_volume_fraction_mean_live"] = self.run_cov_sum / self.run_done_count
+                    log_dict["run_episode_length_mean_live"] = self.run_length_sum / self.run_done_count
 
                 wandb.log(log_dict, step=self.num_step)
                 # mirror to a local TensorBoard writer too, if play.py attached one for
@@ -2104,6 +2120,7 @@ class roboticUSEnv(DirectRLEnv):
             "run_episode_volume_fraction_mean": self.run_cov_sum / self.run_done_count,
             "run_episode_terminated_mean": self.run_term_sum / self.run_done_count,
             "run_episode_reward_mean": self.run_ep_reward_sum / self.run_done_count,
+            "run_episode_length_mean": self.run_length_sum / self.run_done_count,
             "run_completed_episodes": float(self.run_done_count),
         }
  
