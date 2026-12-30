@@ -4,12 +4,25 @@ Master's thesis by Mustapha Daly Hassen, Technical University of Munich (CAMP). 
 
 A simulated robot learns to scan a tumour-like target in the liver by looking between the ribs, which cast shadows on ultrasound images. Built on [SonoGym](https://github.com/SonoGym/SonoGym) and NVIDIA Isaac Lab.
 
-![Simulation setup](docs/images/simulation_setup.png)
+![Guidance policy scanning a target](docs/images/demo_guidance.gif)
+
+*Guidance policy during a scan. Top left: the 3D target, turning from red to green as it is scanned. Bottom left: the image the policy sees.*
 
 Two policies were trained:
 
 - **Screening:** the target position is unknown, so the robot must search for it.
 - **Guidance (main model):** the target position is known, for example from a CT scan.
+
+## Branches
+
+> **`main` is not the final project.** It holds an earlier development version and this README. The final code is on the two branches marked "final".
+
+| Branch | What it is for |
+|---|---|
+| [`known-target-position`](https://github.com/Mustapha-Daly/Sonogym-Ultrasound-RL/tree/known-target-position) | **Final guidance model (main model).** 7 patients, target position given to the policy |
+| [`multiple-patients`](https://github.com/Mustapha-Daly/Sonogym-Ultrasound-RL/tree/multiple-patients) | **Final screening model.** 7 patients, the policy searches for the target |
+| [`fixed-init-pos`](https://github.com/Mustapha-Daly/Sonogym-Ultrasound-RL/tree/fixed-init-pos) | Earlier stage: one patient, fixed probe start position |
+| `main` | Earlier stage: one patient, before 3D interpolation was added |
 
 ## What I changed in SonoGym
 
@@ -27,6 +40,15 @@ Two policies were trained:
 
 *What the policy sees: target in green, liver in dark blue, shadows as black bands.*
 
+## How coverage is measured
+
+The target is a sphere of 15 mm radius, made of about 4,170 voxels, placed at a random position in the liver.
+
+- A voxel counts as scanned the first time it appears in an image.
+- Images with 20 % shadow or more do not count, so the robot has to look between the ribs.
+- Probe poses between two steps are interpolated, so fast movements leave no gaps.
+- An episode succeeds when at least 90 % of the voxels have been scanned.
+
 ## Network architecture
 
 ```mermaid
@@ -38,7 +60,17 @@ flowchart LR
     K --> V["Value head"]
 ```
 
-Trained with PPO (skrl) for 200,000 steps per environment on an RTX 5070 Ti.
+Trained with PPO (skrl) for 200,000 steps per environment on an RTX 5070 Ti, with 7 patients in parallel:
+
+![Seven parallel patients](docs/images/parallel_environments.png)
+
+## Reward (guidance)
+
+```
+5 · coverage + 0.5 · visibility + 0.15 · shadow avoidance − 0.04 per step + success bonus (20 to 23)
+```
+
+Coverage rewards newly scanned voxels, visibility keeps the target in view, and the step penalty encourages short scans. Screening uses higher coverage (7) and visibility (4) weights, plus terms for exploring and staying on the liver.
 
 ## Results
 
@@ -54,14 +86,28 @@ Target coverage during training:
 |---|---|
 | ![Screening coverage](docs/images/screening_coverage.png) | ![Guidance coverage](docs/images/guidance_coverage.png) |
 
-Knowing the target position makes scanning more reliable and about twice as fast. Results are in simulation only, on the same 7 patients used for training.
+Knowing the target position makes scanning more reliable and about twice as fast.
 
-## Code and usage
+**Ablation:** without the coverage reward, the screening policy succeeds in only 15 % of episodes, against 87 % for the final model. The ablation was trained for 50,000 steps, but over that same period its coverage also stays well below the full reward:
 
-- Guidance: branch [`known-target-position`](https://github.com/Mustapha-Daly/Sonogym-Ultrasound-RL/tree/known-target-position)
-- Screening: branch [`multiple-patients`](https://github.com/Mustapha-Daly/Sonogym-Ultrasound-RL/tree/multiple-patients)
+![Ablation of the coverage reward](docs/images/ablation_coverage_reward.png)
 
-Install Isaac Lab 2.3.0 and the assets as described in [SonoGym](https://github.com/SonoGym/SonoGym), and set your own Weights & Biases `entity` in `train.py`. Then:
+## Limitations and next steps
+
+- Simulation only, with a static patient and no breathing. Next: tests on a phantom or real robot.
+- The policy sees tissue label maps, not real ultrasound images. Next: add an image segmentation step.
+- Evaluated on the same 7 patients used for training. Next: test on unseen patients.
+
+## Usage
+
+Clone the branch you want, here guidance (use `multiple-patients` for screening):
+
+```bash
+git clone -b known-target-position https://github.com/Mustapha-Daly/Sonogym-Ultrasound-RL.git
+cd Sonogym-Ultrasound-RL
+```
+
+Install Isaac Lab 2.3.0 and the assets as described in [SonoGym](https://github.com/SonoGym/SonoGym), and set your own Weights & Biases `entity` in `train.py`. For guidance, set `sim.episode_length: 3` in `robotic_US_guidance.yaml` to get the 180-step episodes used in the thesis. Then:
 
 ```bash
 python -m pip install -e source/spinal_surgery --no-dependencies
