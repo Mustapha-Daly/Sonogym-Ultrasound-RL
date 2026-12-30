@@ -73,7 +73,7 @@ singularity exec \
     -B $CLUSTER_ISAACLAB_DIR/logs:/workspace/isaaclab/logs:rw \
     --nv --writable --containall $TMPDIR/$2.sif \
     bash -c "export ISAACLAB_PATH=/workspace/isaaclab && cd /workspace/isaaclab \
-    && export WANDB_API_KEY='13568fbdd3c3771b4e8aa397cfdcc0f6b3fb5774' \
+    && export WANDB_API_KEY='YOUR_KEY' \
     && /isaac-sim/python.sh -m wandb login \
     && /isaac-sim/python.sh -m wandb agent ${@:3}"
 
