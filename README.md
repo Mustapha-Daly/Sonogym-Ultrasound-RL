@@ -119,3 +119,7 @@ python workflows/skrl/play.py --task Isaac-robot-US-guidance-v0 --checkpoint /pa
 
 - Ao et al., *SonoGym: High Performance Simulation for Challenging Surgical Tasks with Robotic Ultrasound*, 2025.
 - Bi et al., *Autonomous path planning for intercostal robotic ultrasound imaging using reinforcement learning*, 2026.
+
+## Licence
+
+See [LICENCE](LICENCE). This project builds on [SonoGym](https://github.com/SonoGym/SonoGym).
